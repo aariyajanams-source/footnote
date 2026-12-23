@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "footnote": {
+      "command": "footnote",
+      "args": ["serve"]
+    }
+  }
+}
