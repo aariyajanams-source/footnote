@@ -1,0 +1,40 @@
+# Governance for the demo warehouse (synthetic data). Two things live here:
+#   columns:       classification and what an agent's own SQL may do with the column
+#                  deny = any read of the column fails inside the database engine
+#                  mask = the column reads as NULL (and the result says so)
+#   expectations:  data-quality checks that can be run any time, read-only
+columns:
+  contacts.email:
+    classification: pii
+    policy: deny
+    reason: Personal data. Agents may count contacts, but never read or filter by an address.
+  accounts.name:
+    classification: confidential
+    policy: mask
+    reason: Customer names are confidential in this demo. Aggregates by segment or region are fine.
+
+expectations:
+  - {id: accounts_id_unique, table: accounts, check: unique, column: account_id}
+  - {id: accounts_segment_valid, table: accounts, check: accepted_values, column: segment, values: [SMB, Mid-Market, Enterprise, Partner]}
+  - {id: accounts_is_test_flag, table: accounts, check: accepted_values, column: is_test, values: [0, 1]}
+  - {id: deals_stage_valid, table: deals, check: accepted_values, column: stage, values: [open, won, lost]}
+  - {id: deals_amount_nonnegative, table: deals, check: range, column: amount, min: 0}
+  - {id: deals_account_exists, table: deals, check: relationship, column: account_id, to_table: accounts, to_column: account_id}
+  - id: deals_closed_have_close_date
+    table: deals
+    check: sql
+    reads: [deals.stage, deals.closed_at]
+    violations_sql: "SELECT COUNT(*) FROM deals WHERE stage IN ('won','lost') AND closed_at IS NULL"
+    description: Won and lost deals must have a closed_at date.
+  - {id: subs_mrr_nonnegative, table: subscriptions, check: range, column: mrr, min: 0}
+  - {id: subs_started_present, table: subscriptions, check: not_null, column: started_at}
+  - {id: subs_account_exists, table: subscriptions, check: relationship, column: account_id, to_table: accounts, to_column: account_id}
+  - id: subs_end_after_start
+    table: subscriptions
+    check: sql
+    reads: [subscriptions.started_at, subscriptions.ended_at]
+    violations_sql: "SELECT COUNT(*) FROM subscriptions WHERE ended_at IS NOT NULL AND ended_at < started_at"
+    description: A subscription cannot end before it starts.
+  - {id: tickets_priority_valid, table: support_tickets, check: accepted_values, column: priority, values: [P1, P2, P3]}
+  - {id: tickets_opened_present, table: support_tickets, check: not_null, column: opened_at}
+  - {id: usage_account_exists, table: usage_daily, check: relationship, column: account_id, to_table: accounts, to_column: account_id}

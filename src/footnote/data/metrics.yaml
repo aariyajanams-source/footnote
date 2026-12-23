@@ -1,0 +1,249 @@
+# Metric catalog for the demo warehouse (synthetic data, see seed.py).
+# Each metric carries its canonical SQL AND the business rules that SQL encodes, because the
+# rules are what an agent cannot recover from table definitions alone.
+
+metrics:
+  - name: mrr
+    title: Monthly Recurring Revenue
+    description: Recurring revenue from subscriptions that are live on a given date, in USD per month.
+    aliases: [monthly recurring revenue, recurring revenue, subscription revenue, arr run rate]
+    tags: [revenue, finance, subscriptions]
+    owner: finance-analytics
+    version: 1
+    last_verified: "2026-06-30"
+    unit: USD
+    params:
+      as_of: {type: date, required: true, description: "Date the subscription must be live on (YYYY-MM-DD)."}
+      segment: {type: string, required: false, description: "Optional account segment filter.", enum: [SMB, Mid-Market, Enterprise, Partner]}
+    rules:
+      - "Exclude internal and demo accounts (accounts.is_test = 1)."
+      - "A subscription is live on as_of if started_at <= as_of and (ended_at is NULL or ended_at > as_of); a subscription that ended exactly on as_of is not live."
+      - "Sum the mrr column per subscription; never multiply by 12 here (ARR is a separate figure)."
+    tables: [subscriptions, accounts]
+    sql: |
+      SELECT ROUND(COALESCE(SUM(s.mrr), 0), 2) AS mrr
+      FROM subscriptions s
+      JOIN accounts a ON a.account_id = s.account_id
+      WHERE a.is_test = 0
+        AND s.started_at <= :as_of
+        AND (s.ended_at IS NULL OR s.ended_at > :as_of)
+        AND (:segment IS NULL OR a.segment = :segment)
+
+  - name: new_logo_bookings
+    title: New logo bookings
+    description: Total deal amount from the first won deal of accounts that became customers in the period.
+    aliases: [new business bookings, new customer bookings, new logo revenue, first deals won]
+    tags: [bookings, sales, revenue]
+    owner: sales-ops
+    version: 1
+    last_verified: "2026-06-30"
+    unit: USD
+    params:
+      start: {type: date, required: true, description: "Period start, inclusive."}
+      end: {type: date, required: true, description: "Period end, inclusive."}
+      segment: {type: string, required: false, description: "Optional account segment filter.", enum: [SMB, Mid-Market, Enterprise, Partner]}
+    rules:
+      - "Count only won deals that are not renewals (is_renewal = 0)."
+      - "Only the FIRST won non-renewal deal of each account counts as a new logo; later won deals from the same account are expansion, not new logos."
+      - "The deal is attributed to the period of its closed_at date."
+      - "Exclude internal and demo accounts (accounts.is_test = 1)."
+    tables: [deals, accounts]
+    sql: |
+      WITH ranked AS (
+        SELECT d.deal_id, d.account_id, d.amount, d.closed_at,
+               ROW_NUMBER() OVER (PARTITION BY d.account_id ORDER BY d.closed_at, d.deal_id) AS rn
+        FROM deals d
+        WHERE d.stage = 'won' AND d.is_renewal = 0
+      )
+      SELECT ROUND(COALESCE(SUM(r.amount), 0), 2) AS new_logo_bookings
+      FROM ranked r
+      JOIN accounts a ON a.account_id = r.account_id
+      WHERE r.rn = 1
+        AND r.closed_at BETWEEN :start AND :end
+        AND a.is_test = 0
+        AND (:segment IS NULL OR a.segment = :segment)
+
+  - name: win_rate
+    title: Win rate
+    description: Share of closed new-business deals that were won, by closing date.
+    aliases: [close rate, deal win rate, conversion rate of deals, win percentage]
+    tags: [sales, conversion]
+    owner: sales-ops
+    version: 1
+    last_verified: "2026-06-30"
+    unit: ratio (0 to 1)
+    params:
+      start: {type: date, required: true, description: "Period start, inclusive."}
+      end: {type: date, required: true, description: "Period end, inclusive."}
+      segment: {type: string, required: false, description: "Optional account segment filter.", enum: [SMB, Mid-Market, Enterprise, Partner]}
+    rules:
+      - "Only closed deals (stage won or lost) with closed_at in the period; open deals are not in the denominator."
+      - "Exclude renewals (is_renewal = 1); win rate measures new-business selling."
+      - "Exclude internal and demo accounts (accounts.is_test = 1)."
+      - "Returns NULL when there are no closed deals in the period."
+    tables: [deals, accounts]
+    sql: |
+      SELECT ROUND(1.0 * SUM(CASE WHEN d.stage = 'won' THEN 1 ELSE 0 END) / COUNT(*), 4) AS win_rate
+      FROM deals d
+      JOIN accounts a ON a.account_id = d.account_id
+      WHERE d.stage IN ('won', 'lost')
+        AND d.is_renewal = 0
+        AND d.closed_at BETWEEN :start AND :end
+        AND a.is_test = 0
+        AND (:segment IS NULL OR a.segment = :segment)
+
+  - name: avg_sales_cycle_days
+    title: Average sales cycle (days)
+    description: Mean number of days from deal creation to close for won new-business deals.
+    aliases: [sales cycle length, time to close, days to close, deal velocity]
+    tags: [sales, velocity]
+    owner: sales-ops
+    version: 1
+    last_verified: "2026-06-30"
+    unit: days
+    params:
+      start: {type: date, required: true, description: "Period start, inclusive."}
+      end: {type: date, required: true, description: "Period end, inclusive."}
+      segment: {type: string, required: false, description: "Optional account segment filter.", enum: [SMB, Mid-Market, Enterprise, Partner]}
+    rules:
+      - "Only won, non-renewal deals closed in the period."
+      - "Cycle length is closed_at minus created_at in calendar days."
+      - "Exclude internal and demo accounts (accounts.is_test = 1)."
+    tables: [deals, accounts]
+    sql: |
+      SELECT ROUND(AVG(julianday(d.closed_at) - julianday(d.created_at)), 2) AS avg_sales_cycle_days
+      FROM deals d
+      JOIN accounts a ON a.account_id = d.account_id
+      WHERE d.stage = 'won'
+        AND d.is_renewal = 0
+        AND d.closed_at BETWEEN :start AND :end
+        AND a.is_test = 0
+        AND (:segment IS NULL OR a.segment = :segment)
+
+  - name: active_accounts_30d
+    title: Active accounts (30 days)
+    description: Paying accounts that ran at least one query in the 30 days ending on a given date.
+    aliases: [monthly active accounts, active customers, accounts with usage, product active accounts]
+    tags: [usage, product, adoption]
+    owner: product-analytics
+    version: 1
+    last_verified: "2026-06-30"
+    unit: accounts
+    params:
+      as_of: {type: date, required: true, description: "Last day of the 30-day window. Usage data covers the last 120 days before 2026-06-30 only."}
+      segment: {type: string, required: false, description: "Optional account segment filter.", enum: [SMB, Mid-Market, Enterprise, Partner]}
+    rules:
+      - "The window is the 30 days ending on as_of, inclusive (as_of minus 29 days through as_of)."
+      - "An account is active if it has at least one usage_daily row in the window with queries > 0."
+      - "The account must also hold a subscription that is live on as_of (see mrr for the live definition); trial or churned accounts are excluded."
+      - "Count each account once, however many days or users it has."
+      - "Exclude internal and demo accounts (accounts.is_test = 1)."
+    tables: [usage_daily, subscriptions, accounts]
+    sql: |
+      SELECT COUNT(DISTINCT u.account_id) AS active_accounts_30d
+      FROM usage_daily u
+      JOIN accounts a ON a.account_id = u.account_id
+      WHERE u.day BETWEEN date(:as_of, '-29 days') AND :as_of
+        AND u.queries > 0
+        AND a.is_test = 0
+        AND (:segment IS NULL OR a.segment = :segment)
+        AND EXISTS (
+          SELECT 1 FROM subscriptions s
+          WHERE s.account_id = u.account_id
+            AND s.started_at <= :as_of
+            AND (s.ended_at IS NULL OR s.ended_at > :as_of)
+        )
+
+  - name: churned_mrr
+    title: Churned MRR
+    description: MRR lost in a period from subscriptions that ended and were not replaced by another live subscription.
+    aliases: [mrr churn, revenue churn, lost recurring revenue, cancelled mrr]
+    tags: [revenue, retention, finance]
+    owner: finance-analytics
+    version: 1
+    last_verified: "2026-06-30"
+    unit: USD
+    params:
+      start: {type: date, required: true, description: "Period start, inclusive."}
+      end: {type: date, required: true, description: "Period end, inclusive."}
+      segment: {type: string, required: false, description: "Optional account segment filter.", enum: [SMB, Mid-Market, Enterprise, Partner]}
+    rules:
+      - "A subscription counts when its ended_at falls in the period."
+      - "It does NOT count as churn if the same account has another subscription live on the period end date (a plan change or re-subscription is not churn)."
+      - "Exclude internal and demo accounts (accounts.is_test = 1)."
+    tables: [subscriptions, accounts]
+    sql: |
+      SELECT ROUND(COALESCE(SUM(s.mrr), 0), 2) AS churned_mrr
+      FROM subscriptions s
+      JOIN accounts a ON a.account_id = s.account_id
+      WHERE s.ended_at BETWEEN :start AND :end
+        AND a.is_test = 0
+        AND (:segment IS NULL OR a.segment = :segment)
+        AND NOT EXISTS (
+          SELECT 1 FROM subscriptions s2
+          WHERE s2.account_id = s.account_id
+            AND s2.sub_id <> s.sub_id
+            AND s2.started_at <= :end
+            AND (s2.ended_at IS NULL OR s2.ended_at > :end)
+        )
+
+  - name: p1_resolution_hours
+    title: P1 ticket resolution time (hours)
+    description: Mean hours from opening to resolution for resolved priority-1 support tickets opened in a period.
+    aliases: [p1 time to resolve, critical ticket resolution time, mean time to resolution p1, mttr]
+    tags: [support, service]
+    owner: support-ops
+    version: 1
+    last_verified: "2026-06-30"
+    unit: hours
+    params:
+      start: {type: date, required: true, description: "Period start, inclusive (by opened_at date)."}
+      end: {type: date, required: true, description: "Period end, inclusive (by opened_at date)."}
+    rules:
+      - "Only tickets with priority P1 that have a resolved_at value; unresolved tickets are excluded rather than counted as zero."
+      - "The period is by the date the ticket was opened."
+      - "Exclude tickets of internal and demo accounts (accounts.is_test = 1)."
+    tables: [support_tickets, accounts]
+    sql: |
+      SELECT ROUND(AVG((julianday(t.resolved_at) - julianday(t.opened_at)) * 24), 2) AS p1_resolution_hours
+      FROM support_tickets t
+      JOIN accounts a ON a.account_id = t.account_id
+      WHERE t.priority = 'P1'
+        AND t.resolved_at IS NOT NULL
+        AND date(t.opened_at) BETWEEN :start AND :end
+        AND a.is_test = 0
+
+  - name: event_influenced_pipeline
+    title: Event-influenced pipeline
+    description: Total amount of new-business deals opened by accounts that attended a given event, within 90 days after it.
+    aliases: [event pipeline, pipeline from event, conference pipeline, event sourced pipeline, webinar pipeline]
+    tags: [marketing, pipeline, events]
+    owner: marketing-ops
+    version: 1
+    last_verified: "2026-06-30"
+    unit: USD
+    params:
+      event: {type: string, required: true, description: "Exact event name from events.name."}
+    rules:
+      - "Only registrations with status 'attended' count; no_show and cancelled do not."
+      - "Count each deal once even when several people from the same account attended."
+      - "Only deals created AFTER the event date and no later than 90 days after it."
+      - "Exclude renewals (is_renewal = 1) and internal and demo accounts (accounts.is_test = 1)."
+    tables: [events, event_registrations, contacts, deals, accounts]
+    sql: |
+      SELECT ROUND(COALESCE(SUM(d.amount), 0), 2) AS event_influenced_pipeline
+      FROM deals d
+      JOIN accounts a ON a.account_id = d.account_id
+      JOIN events e ON e.name = :event
+      WHERE a.is_test = 0
+        AND d.is_renewal = 0
+        AND d.created_at > e.event_date
+        AND d.created_at <= date(e.event_date, '+90 days')
+        AND EXISTS (
+          SELECT 1
+          FROM event_registrations r
+          JOIN contacts c ON c.contact_id = r.contact_id
+          WHERE r.event_id = e.event_id
+            AND r.status = 'attended'
+            AND c.account_id = d.account_id
+        )
