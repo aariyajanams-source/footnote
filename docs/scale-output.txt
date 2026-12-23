@@ -1,0 +1,21 @@
+== golden questions (40)
+catalog  near-miss  top-1        top-3        dump-everything  ladder (mean)  ratio  index build  search p50 / p95
+      8          0  36/40  90%  40/40 100%            2,116            495      4x       0.5 ms    0.05 / 0.06 ms
+     32         24  26/40  65%  40/40 100%            5,413            489     11x       1.1 ms    0.12 / 0.17 ms
+    100         24  26/40  65%  40/40 100%           14,989            488     31x       2.5 ms    0.23 / 0.35 ms
+    300         24  26/40  65%  40/40 100%           42,895            488     88x       6.6 ms    0.57 / 0.93 ms
+   1000         24  26/40  65%  36/40  90%          141,709            486    291x      22.7 ms    1.80 / 2.99 ms
+   3000         24  28/40  70%  36/40  90%          422,377            488    866x      69.6 ms    5.19 / 9.00 ms
+
+== held-out questions (24)
+catalog  near-miss  top-1        top-3        dump-everything  ladder (mean)  ratio  index build  search p50 / p95
+      8          0  21/24  88%  24/24 100%            2,116            492      4x       0.5 ms    0.04 / 0.05 ms
+     32         24  20/24  83%  24/24 100%            5,413            492     11x       1.1 ms    0.10 / 0.13 ms
+    100         24  19/24  79%  23/24  96%           14,989            490     31x       2.5 ms    0.20 / 0.25 ms
+    300         24  20/24  83%  24/24 100%           42,895            489     88x       6.4 ms    0.50 / 0.59 ms
+   1000         24  20/24  83%  24/24 100%          141,709            490    289x      21.8 ms    1.49 / 1.84 ms
+   3000         24  20/24  83%  24/24 100%          422,377            491    861x      69.2 ms    4.46 / 5.53 ms
+
+tokens are a characters/4 estimate; ladder = top-3 search briefs + the chosen definition
+(the example-SQL step is left out here).
+the same questions are asked at every size; distractors come from this script's generator, not a real catalog.

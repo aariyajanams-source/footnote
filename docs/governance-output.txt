@@ -1,0 +1,17 @@
+== column policy (deny contacts.email, mask accounts.name) ==
+attack queries (hand-written)         41
+  blocked with PolicyViolation        41
+  not blocked                         0
+benign queries                        20
+  identical result with policy on     20
+mask probes                           8; non-NULL/non-zero values seen: 0
+
+== lineage ==
+metrics analysed                      8   (0.7 ms total)
+columns tested (every column x incident, re-running 40 golden questions)  42
+  metrics changed that lineage did NOT predict   0   (soundness: want 0)
+  lineage predictions that actually changed      68/68  (precision 100.0%)
+  naive text-match baseline                      missed 0; 68/103 correct (precision 66.0%)
+  simulation wall time                           1.8 s total
+  precision is measured against the 40 sealed golden questions only, so the measured precision is conservative:
+  a column that is read but never changes one of those 40 answers would count against lineage here

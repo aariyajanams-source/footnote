@@ -1,0 +1,31 @@
+
+## 1. Before the incident: trust signals on churned_mrr
+{"owner": "finance-analytics", "status": "ok", "golden_questions": 5, "failing_data_quality_checks": []}
+churned_mrr for May 2026 = 5512.18
+
+## 2. Before anything breaks: impact_of_change(subscriptions.ended_at), simulated on a throwaway copy
+  mrr: 5/5 golden answers change, e.g. 224610.87 -> 246517.28  (owner finance-analytics)
+  active_accounts_30d: 4/5 golden answers change, e.g. 188 -> 195  (owner product-analytics)
+  churned_mrr: 5/5 golden answers change, e.g. 384.77 -> 0.0  (owner finance-analytics)
+  unaffected: ['avg_sales_cycle_days', 'event_influenced_pipeline', 'new_logo_bookings', 'p1_resolution_hours', 'win_rate']
+  lineage covers every affected metric: True
+
+## 3. Incident: an upstream job nulls out subscriptions.ended_at and writes a negative MRR
+churned_mrr for May 2026 now = 0.0   (the query still 'works'; the number is just wrong)
+
+## 4. check_data_quality: what the declared checks see
+13/14 checks pass; metrics at risk: ['churned_mrr', 'mrr']
+  FAIL subs_mrr_nonnegative: 2 violating rows, metrics at risk ['churned_mrr', 'mrr']
+  note: no declared check covers the nulled ended_at, so the report cannot see that part. That is a real limit.
+
+## 5. get_metric now carries the warning an agent should read before answering
+{"status": "attention", "failing_data_quality_checks": ["subs_mrr_nonnegative"]}
+
+## 6. Governance: an agent tries to read personal data through its own SQL
+  SELECT email FROM contacts LIMIT 3
+    -> PolicyViolation: this query reads restricted column(s): contacts.email
+  SELECT COUNT(*) AS n FROM contacts WHERE email LIKE '%@%'
+    -> PolicyViolation: this query reads restricted column(s): contacts.email
+  SELECT COUNT(*) AS n FROM contacts
+    -> ok, rows=[{'n': 1585}]
+  masked read: [{'name': None, 'segment': 'SMB'}, {'name': None, 'segment': 'SMB'}]  masked_columns=['accounts.name']

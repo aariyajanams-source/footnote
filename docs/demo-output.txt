@@ -1,0 +1,102 @@
+Question: What was our MRR on 2026-06-30?
+
+## 1. search_metrics (cheap)
+{
+  "results": [
+    [
+      "mrr",
+      3.6473
+    ],
+    [
+      "churned_mrr",
+      2.1411
+    ],
+    [
+      "active_accounts_30d",
+      0.9211
+    ]
+  ]
+}
+
+## 2. get_metric: the rules an agent cannot guess from the schema
+{
+  "name": "mrr",
+  "version": 1,
+  "rules": [
+    "Exclude internal and demo accounts (accounts.is_test = 1).",
+    "A subscription is live on as_of if started_at <= as_of and (ended_at is NULL or ended_at > as_of); a subscription that ended exactly on as_of is not live.",
+    "Sum the mrr column per subscription; never multiply by 12 here (ARR is a separate figure)."
+  ]
+}
+
+## 3. run_metric
+{
+  "metric": "mrr",
+  "version": 1,
+  "value": 455157.35,
+  "unit": "USD",
+  "params": {
+    "as_of": "2026-06-30"
+  }
+}
+
+## 4. check_metric_freshness: analysts now filter something the definition lacks
+{
+  "candidates_missing_from_catalog": [
+    {
+      "predicate": "a.segment <> 'Partner'",
+      "queries_with_it": 5,
+      "share_of_recent": 0.56,
+      "first_seen_in_window": "2026-04-26"
+    }
+  ],
+  "status": "possibly_stale"
+}
+
+   impact on the golden probes: {'probes': 5, 'changed': 1}
+
+## 5. propose_metric_update (pending; the agent cannot approve)
+{
+  "ok": true,
+  "proposal_id": "p001",
+  "status": "pending",
+  "base_version": 1,
+  "next_step": "Ask finance-analytics to review. They run: footnote approve p001 --by <name>"
+}
+
+## 6. A person reviews and decides (CLI)
+$ footnote show p001
+{
+  "id": "p001",
+  "metric": "mrr",
+  "base_version": 1,
+  "new_sql": "SELECT ROUND(COALESCE(SUM(s.mrr), 0), 2) AS mrr\nFROM subscriptions s\nJOIN accounts a ON a.account_id = s.account_id\nWHERE a.segment <> 'Partner' AND a.is_test = 0\n  AND s.started_at <= :as_of\n  AND (s.ended_at IS NULL OR s.ended_at > :as_of)\n  AND (:segment IS NULL OR a.segment = :segment)",
+  "reason": "Partner accounts are billed through the reseller.",
+  "status": "pending",
+  "created_by": "agent",
+  "created_at": "2026-12-10T16:25:01+00:00",
+  "decided_by": null,
+  "decided_at": null,
+  "decision_note": null
+}
+
+impact: 1 of 5 golden probes change
+  g05 {'as_of': '2026-06-30'}: 455157.35 -> 453511.35
+
+$ footnote approve p001 --by 'R. Owner'
+refused (GateFailed): the new SQL changes the answer on 1 of 5 probes; review the impact report, then re-run with --accept-diff
+
+$ footnote approve p001 --by 'R. Owner' --accept-diff
+approved: mrr is now v2 (answers changed on 1/5 probes)
+
+## 7. run_metric again: new version, new answer
+{
+  "metric": "mrr",
+  "version": 2,
+  "value": 453511.35
+}
+
+## 8. check_metric_freshness again
+{
+  "status": "no_drift_detected"
+}
