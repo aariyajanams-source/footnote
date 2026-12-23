@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "footnote"
+version = "0.2.0"
+description = "An MCP server that gives analytics agents trusted metric definitions, past SQL, and a read-only query tool, with a human-approved path for fixing stale definitions."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Aariya Jana" }]
+dependencies = ["mcp>=2.3,<3", "pyyaml>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+footnote = "footnote.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/footnote"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+src = ["src", "tests", "eval"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
