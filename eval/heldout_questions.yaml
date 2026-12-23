@@ -1,0 +1,27 @@
+# Held-out retrieval questions. Written on 2026-12-10 BEFORE any change to search ranking in v0.2, and frozen.
+# Only the target metric is labelled (no sealed answer): these measure search, not SQL.
+# Do not edit to make a score go up; add new ones in a new file instead.
+- {metric: mrr, question: "How much subscription revenue are we billing each month right now?"}
+- {metric: mrr, question: "total monthly recurring revenue at the end of last quarter"}
+- {metric: mrr, question: "current MRR for Enterprise customers"}
+- {metric: new_logo_bookings, question: "How much new business did we close last quarter?"}
+- {metric: new_logo_bookings, question: "bookings from brand new customers this year"}
+- {metric: new_logo_bookings, question: "revenue from first deals won with new logos in Q2"}
+- {metric: win_rate, question: "What percentage of our closed opportunities did we win?"}
+- {metric: win_rate, question: "deal close rate for SMB in H1"}
+- {metric: win_rate, question: "Are we winning more deals than we lose this quarter?"}
+- {metric: avg_sales_cycle_days, question: "average number of days to close a won deal"}
+- {metric: avg_sales_cycle_days, question: "How long is our sales cycle for Mid-Market?"}
+- {metric: avg_sales_cycle_days, question: "deal velocity: time from opportunity creation to signature"}
+- {metric: active_accounts_30d, question: "How many customers used the product in the last month?"}
+- {metric: active_accounts_30d, question: "monthly active accounts as of June 30"}
+- {metric: active_accounts_30d, question: "number of paying accounts with any usage in the past 30 days"}
+- {metric: churned_mrr, question: "How much MRR churned in May?"}
+- {metric: churned_mrr, question: "revenue churn from cancelled subscriptions last quarter"}
+- {metric: churned_mrr, question: "monthly recurring revenue we lost because customers cancelled"}
+- {metric: p1_resolution_hours, question: "How quickly do we resolve critical support tickets?"}
+- {metric: p1_resolution_hours, question: "mean time to resolution for P1 incidents"}
+- {metric: p1_resolution_hours, question: "hours to fix priority one tickets for Enterprise accounts"}
+- {metric: event_influenced_pipeline, question: "How much pipeline came from people who attended our conference?"}
+- {metric: event_influenced_pipeline, question: "webinar pipeline for the spring event"}
+- {metric: event_influenced_pipeline, question: "deal value influenced by event attendance"}
